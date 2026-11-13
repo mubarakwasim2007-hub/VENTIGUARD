@@ -1,0 +1,88 @@
+:root {
+  /* Navy surfaces */
+  --bg-base: #0a1628;
+  --bg-sidebar: #08111f;
+  --bg-card: #0f2038;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+
+  /* Teal accents */
+  --teal-300: #5eead4;
+  --teal-400: #2dd4bf;
+  --teal-500: #14b8a6;
+  --teal-600: #0d9488;
+  --teal-soft: rgba(45, 212, 191, 0.1);
+  --teal-border: rgba(45, 212, 191, 0.3);
+
+  /* Simulated-data (sky blue) */
+  --sky-400: #60a5fa;
+  --sky-soft: rgba(96, 165, 250, 0.1);
+  --sky-border: rgba(96, 165, 250, 0.35);
+
+  /* Warning (amber) */
+  --warn-400: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.1);
+  --warn-border: rgba(251, 191, 36, 0.35);
+
+  /* Fault (red) */
+  --danger-400: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.1);
+  --danger-border: rgba(248, 113, 113, 0.4);
+
+  /* Text */
+  --text-strong: #e6f0fa;
+  --text-muted: #8aa0b8;
+
+  /* Lines */
+  --border: rgba(148, 176, 210, 0.16);
+  --border-strong: rgba(148, 176, 210, 0.28);
+  --grid-line: rgba(148, 176, 210, 0.05);
+
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--text-strong);
+  background-color: var(--bg-base);
+  color-scheme: dark;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--bg-base);
+  color: var(--text-strong);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* Subtle dark scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 176, 210, 0.3) transparent;
+}
