@@ -1542,10 +1542,6 @@ function ThresholdField({ id, label, unit, hint, value, min, max, onCommit }) {
   const [draft, setDraft] = useState(String(value));
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
   function commit() {
     const parsed = Number(draft);
     if (draft.trim() === "" || Number.isNaN(parsed)) {
@@ -1615,6 +1611,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
 
         <div className="settings-grid">
           <ThresholdField
+            key={"min-pressure-" + thresholds.minPressure}
             id="min-pressure"
             label="Minimum pressure"
             unit="cmH₂O"
@@ -1625,6 +1622,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onThreshold("minPressure", value)}
           />
           <ThresholdField
+            key={"max-pressure-" + thresholds.maxPressure}
             id="max-pressure"
             label="Maximum pressure"
             unit="cmH₂O"
@@ -1635,6 +1633,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onThreshold("maxPressure", value)}
           />
           <ThresholdField
+            key={"min-airflow-" + thresholds.minAirflow}
             id="min-airflow"
             label="Minimum airflow"
             unit="L/min"
@@ -1671,6 +1670,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
 
         <div className="settings-grid">
           <ThresholdField
+            key={"max-co2-" + envThresholds.maxCO2}
             id="max-co2"
             label="Maximum CO₂"
             unit="ppm"
@@ -1681,6 +1681,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxCO2", value)}
           />
           <ThresholdField
+            key={"min-temperature-" + envThresholds.minTemperature}
             id="min-temperature"
             label="Minimum temperature"
             unit="°C"
@@ -1691,6 +1692,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("minTemperature", value)}
           />
           <ThresholdField
+            key={"max-temperature-" + envThresholds.maxTemperature}
             id="max-temperature"
             label="Maximum temperature"
             unit="°C"
@@ -1701,6 +1703,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxTemperature", value)}
           />
           <ThresholdField
+            key={"max-humidity-" + envThresholds.maxHumidity}
             id="max-humidity"
             label="Maximum humidity"
             unit="% RH"
@@ -1711,6 +1714,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxHumidity", value)}
           />
           <ThresholdField
+            key={"max-pm25-" + envThresholds.maxPM25}
             id="max-pm25"
             label="Maximum PM2.5"
             unit="µg/m³"
@@ -1721,6 +1725,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxPM25", value)}
           />
           <ThresholdField
+            key={"max-voc-" + envThresholds.maxVOC}
             id="max-voc"
             label="Maximum VOC"
             unit="ppb"
@@ -1854,12 +1859,18 @@ function App() {
     try {
       client = mqtt.connect(MQTT_URL, options);
     } catch (error) {
-      setConn({
-        status: "disconnected",
-        subscribed: false,
-        error: `Could not start the MQTT client: ${error.message}`,
+      const message = `Could not start the MQTT client: ${error.message}`;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setConn({
+          status: "disconnected",
+          subscribed: false,
+          error: message,
+        });
       });
-      return undefined;
+      return () => {
+        cancelled = true;
+      };
     }
     clientRef.current = client;
 
