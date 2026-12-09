@@ -44,17 +44,17 @@ import "./App.css";
 
 /* ---------- MQTT configuration ---------- */
 
-// Port 8884 on the HiveMQ public broker is the TLS WebSocket port, so the
-// browser must use wss:// with the /mqtt path. (broker.hivemq.com is the
-// documented alternative host name for the same public broker.)
-const MQTT_URL = "wss://mqtt-dashboard.com:8884/mqtt";
-const MQTT_TOPIC = "ventiguard/demo01/telemetry";
+// The browser connects using MQTT over secure WebSockets (WSS). The device
+// publisher must use the same broker and topic with a transport it supports.
+const MQTT_URL =
+  import.meta.env.VITE_MQTT_URL || "wss://mqtt-dashboard.com:8884/mqtt";
+const MQTT_TOPIC =
+  import.meta.env.VITE_MQTT_TOPIC || "ventiguard/demo01/telemetry";
 
-// Anything in browser code is visible to everyone who opens the page, and the
-// public broker is open to all. Do not reuse a real password here. You can
-// override these with VITE_MQTT_USERNAME / VITE_MQTT_PASSWORD in a .env file.
-const MQTT_USERNAME = import.meta.env.VITE_MQTT_USERNAME ?? "wasim";
-const MQTT_PASSWORD = import.meta.env.VITE_MQTT_PASSWORD ?? "12345678";
+// Vite embeds VITE_* values in the browser bundle. Treat configured broker
+// credentials as public demo credentials, never as secrets.
+const MQTT_USERNAME = import.meta.env.VITE_MQTT_USERNAME || "";
+const MQTT_PASSWORD = import.meta.env.VITE_MQTT_PASSWORD || "";
 
 const STALE_AFTER_MS = 5000; // no message for this long => telemetry is stale
 const LIVE_RANGE = { min: 0, max: 4095 }; // raw 12-bit ADC counts from the ESP32
