@@ -17,7 +17,7 @@ export { LIVE_RANGE };
  * optional. Older messages without them are accepted, and the fields are
  * reported as null.
  */
-function parseTelemetry(payload) {
+export function parseTelemetry(payload) {
   let text;
   try {
     text = new TextDecoder().decode(payload);
