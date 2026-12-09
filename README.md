@@ -176,12 +176,13 @@ Vite embeds `VITE_*` variables in the browser bundle. **They are visible to anyo
 Run the same checks used by the GitHub Actions workflow:
 
 ```bash
+npm test
 npm run lint
 npm run build
 npm run preview
 ```
 
-The production build is written to `dist/`. The CI workflow runs the linter and production build on pull requests targeting `main` and pushes to `main`.
+The `npm test` command runs the telemetry parser tests with Node's built-in test runner. The production build is written to `dist/`. The CI workflow runs tests, lint, and the production build on branch pushes and pull requests targeting `main`.
 
 ## Repository layout
 
