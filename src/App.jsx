@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import mqtt from "mqtt";
+import { LIVE_RANGE, parseTelemetry } from "./lib/telemetry.js";
 import {
   Activity,
   AlertTriangle,
@@ -44,22 +45,20 @@ import "./App.css";
 
 /* ---------- MQTT configuration ---------- */
 
-// Port 8884 on the HiveMQ public broker is the TLS WebSocket port, so the
-// browser must use wss:// with the /mqtt path. (broker.hivemq.com is the
-// documented alternative host name for the same public broker.)
-const MQTT_URL = "wss://mqtt-dashboard.com:8884/mqtt";
-const MQTT_TOPIC = "ventiguard/demo01/telemetry";
+// The browser connects using MQTT over secure WebSockets (WSS). The device
+// publisher must use the same broker and topic with a transport it supports.
+const MQTT_URL =
+  import.meta.env.VITE_MQTT_URL || "wss://mqtt-dashboard.com:8884/mqtt";
+const MQTT_TOPIC =
+  import.meta.env.VITE_MQTT_TOPIC || "ventiguard/demo01/telemetry";
 
-// Anything in browser code is visible to everyone who opens the page, and the
-// public broker is open to all. Do not reuse a real password here. You can
-// override these with VITE_MQTT_USERNAME / VITE_MQTT_PASSWORD in a .env file.
-const MQTT_USERNAME = import.meta.env.VITE_MQTT_USERNAME ?? "wasim";
-const MQTT_PASSWORD = import.meta.env.VITE_MQTT_PASSWORD ?? "12345678";
+// Vite embeds VITE_* values in the browser bundle. Treat configured broker
+// credentials as public demo credentials, never as secrets.
+const MQTT_USERNAME = import.meta.env.VITE_MQTT_USERNAME || "";
+const MQTT_PASSWORD = import.meta.env.VITE_MQTT_PASSWORD || "";
 
 const STALE_AFTER_MS = 5000; // no message for this long => telemetry is stale
-const LIVE_RANGE = { min: 0, max: 4095 }; // raw 12-bit ADC counts from the ESP32
 const LIVE_UNIT = "counts";
-const MAX_PAYLOAD_CHARS = 1024;
 const MALFORMED_EVENT_GAP_MS = 3000;
 
 /* ---------- Fault bits and battery limits (match the ESP32 sketch) ---------- */
@@ -416,161 +415,6 @@ function getLiveStatus(conn, telemetry, reading, ageSeconds) {
     label: "LIVE TELEMETRY",
     text: `Receiving data over MQTT (source: ${reading.source})`,
     icon: Wifi,
-  };
-}
-
-/**
- * Validates one MQTT payload. Returns { ok: true, data } or { ok: false, reason }.
- * Expected shape: {"pressure":4095,"airflow":2094,"faults":1,"source":"wokwi",
- *                  "mainsPower":true,"batteryPercent":87,"co2":650,
- *                  "temperature":23.5,"humidity":48,"pm25":12,"voc":80}
- * mainsPower, batteryPercent, co2, temperature, humidity, pm25 and voc are all
- * optional. Older messages without them are accepted, and the fields are
- * reported as null.
- */
-function parseTelemetry(payload) {
-  let text;
-  try {
-    text = new TextDecoder().decode(payload);
-  } catch {
-    return { ok: false, reason: "Could not read the message as text" };
-  }
-
-  if (text.length > MAX_PAYLOAD_CHARS) {
-    return { ok: false, reason: "Message is too large" };
-  }
-
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return { ok: false, reason: "Not valid JSON" };
-  }
-
-  if (json === null || typeof json !== "object" || Array.isArray(json)) {
-    return { ok: false, reason: "Expected a JSON object" };
-  }
-
-  const {
-    pressure,
-    airflow,
-    faults,
-    source,
-    mainsPower,
-    batteryPercent,
-    co2,
-    temperature,
-    humidity,
-    pm25,
-    voc,
-  } = json;
-
-  if (!isFiniteNumber(pressure)) {
-    return { ok: false, reason: 'Missing or non-numeric "pressure"' };
-  }
-  if (!isFiniteNumber(airflow)) {
-    return { ok: false, reason: 'Missing or non-numeric "airflow"' };
-  }
-  if (
-    pressure < LIVE_RANGE.min ||
-    pressure > LIVE_RANGE.max ||
-    airflow < LIVE_RANGE.min ||
-    airflow > LIVE_RANGE.max
-  ) {
-    return {
-      ok: false,
-      reason: `Value outside the expected ${LIVE_RANGE.min}–${LIVE_RANGE.max} range`,
-    };
-  }
-
-  let faultValue = 0; // a missing "faults" field is treated as no reported fault
-  if (faults !== undefined) {
-    if (!Number.isInteger(faults) || faults < 0) {
-      return { ok: false, reason: '"faults" must be a non-negative whole number' };
-    }
-    faultValue = faults;
-  }
-
-  let mains = null; // null = not reported by this message
-  if (mainsPower !== undefined && mainsPower !== null) {
-    if (typeof mainsPower !== "boolean") {
-      return { ok: false, reason: '"mainsPower" must be true or false' };
-    }
-    mains = mainsPower;
-  }
-
-  let battery = null; // null = not reported by this message
-  if (batteryPercent !== undefined && batteryPercent !== null) {
-    if (
-      !Number.isInteger(batteryPercent) ||
-      batteryPercent < BATTERY_RANGE.min ||
-      batteryPercent > BATTERY_RANGE.max
-    ) {
-      return {
-        ok: false,
-        reason: `"batteryPercent" must be a whole number from ${BATTERY_RANGE.min} to ${BATTERY_RANGE.max}`,
-      };
-    }
-    battery = batteryPercent;
-  }
-
-  // Environmental fields are all optional, numeric, and null when not
-  // reported, so older telemetry streams keep working unchanged.
-  let co2Value = null;
-  if (co2 !== undefined && co2 !== null) {
-    if (!isFiniteNumber(co2) || co2 < 0) {
-      return { ok: false, reason: '"co2" must be a non-negative number' };
-    }
-    co2Value = co2;
-  }
-
-  let temperatureValue = null;
-  if (temperature !== undefined && temperature !== null) {
-    if (!isFiniteNumber(temperature)) {
-      return { ok: false, reason: '"temperature" must be a number' };
-    }
-    temperatureValue = temperature;
-  }
-
-  let humidityValue = null;
-  if (humidity !== undefined && humidity !== null) {
-    if (!isFiniteNumber(humidity) || humidity < 0 || humidity > 100) {
-      return { ok: false, reason: '"humidity" must be a number from 0 to 100' };
-    }
-    humidityValue = humidity;
-  }
-
-  let pm25Value = null;
-  if (pm25 !== undefined && pm25 !== null) {
-    if (!isFiniteNumber(pm25) || pm25 < 0) {
-      return { ok: false, reason: '"pm25" must be a non-negative number' };
-    }
-    pm25Value = pm25;
-  }
-
-  let vocValue = null;
-  if (voc !== undefined && voc !== null) {
-    if (!isFiniteNumber(voc) || voc < 0) {
-      return { ok: false, reason: '"voc" must be a non-negative number' };
-    }
-    vocValue = voc;
-  }
-
-  return {
-    ok: true,
-    data: {
-      pressure,
-      airflow,
-      faults: faultValue,
-      mainsPower: mains,
-      batteryPercent: battery,
-      co2: co2Value,
-      temperature: temperatureValue,
-      humidity: humidityValue,
-      pm25: pm25Value,
-      voc: vocValue,
-      source: typeof source === "string" && source ? source.slice(0, 32) : "unknown",
-    },
   };
 }
 
@@ -1542,10 +1386,6 @@ function ThresholdField({ id, label, unit, hint, value, min, max, onCommit }) {
   const [draft, setDraft] = useState(String(value));
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
   function commit() {
     const parsed = Number(draft);
     if (draft.trim() === "" || Number.isNaN(parsed)) {
@@ -1615,6 +1455,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
 
         <div className="settings-grid">
           <ThresholdField
+            key={"min-pressure-" + thresholds.minPressure}
             id="min-pressure"
             label="Minimum pressure"
             unit="cmH₂O"
@@ -1625,6 +1466,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onThreshold("minPressure", value)}
           />
           <ThresholdField
+            key={"max-pressure-" + thresholds.maxPressure}
             id="max-pressure"
             label="Maximum pressure"
             unit="cmH₂O"
@@ -1635,6 +1477,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onThreshold("maxPressure", value)}
           />
           <ThresholdField
+            key={"min-airflow-" + thresholds.minAirflow}
             id="min-airflow"
             label="Minimum airflow"
             unit="L/min"
@@ -1671,6 +1514,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
 
         <div className="settings-grid">
           <ThresholdField
+            key={"max-co2-" + envThresholds.maxCO2}
             id="max-co2"
             label="Maximum CO₂"
             unit="ppm"
@@ -1681,6 +1525,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxCO2", value)}
           />
           <ThresholdField
+            key={"min-temperature-" + envThresholds.minTemperature}
             id="min-temperature"
             label="Minimum temperature"
             unit="°C"
@@ -1691,6 +1536,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("minTemperature", value)}
           />
           <ThresholdField
+            key={"max-temperature-" + envThresholds.maxTemperature}
             id="max-temperature"
             label="Maximum temperature"
             unit="°C"
@@ -1701,6 +1547,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxTemperature", value)}
           />
           <ThresholdField
+            key={"max-humidity-" + envThresholds.maxHumidity}
             id="max-humidity"
             label="Maximum humidity"
             unit="% RH"
@@ -1711,6 +1558,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxHumidity", value)}
           />
           <ThresholdField
+            key={"max-pm25-" + envThresholds.maxPM25}
             id="max-pm25"
             label="Maximum PM2.5"
             unit="µg/m³"
@@ -1721,6 +1569,7 @@ function SettingsPanel({ thresholds, envThresholds, onThreshold, onEnvThreshold,
             onCommit={(value) => onEnvThreshold("maxPM25", value)}
           />
           <ThresholdField
+            key={"max-voc-" + envThresholds.maxVOC}
             id="max-voc"
             label="Maximum VOC"
             unit="ppb"
@@ -1854,12 +1703,18 @@ function App() {
     try {
       client = mqtt.connect(MQTT_URL, options);
     } catch (error) {
-      setConn({
-        status: "disconnected",
-        subscribed: false,
-        error: `Could not start the MQTT client: ${error.message}`,
+      const message = `Could not start the MQTT client: ${error.message}`;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setConn({
+          status: "disconnected",
+          subscribed: false,
+          error: message,
+        });
       });
-      return undefined;
+      return () => {
+        cancelled = true;
+      };
     }
     clientRef.current = client;
 
